@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from "react";
 import { z } from "zod";
 import { toast } from "sonner";
-import { Database, databaseSchema, emptyDatabase } from "./academy";
+import { Database, databaseSchema, emptyDatabase, Kind, Person } from "./academy";
 import { createClient } from "./supabase/client";
 type Snapshot={db:Database;authenticated:boolean;error:string|null;revision:number; saving:boolean};
 let snapshot:Snapshot|null=null;
@@ -129,6 +129,37 @@ export function removeProgramme(name:string) {
  return updateProgrammeCatalogue(
   async (client)=>await client.from("programmes").delete().eq("name",name),
   "Student level removed",
+ );
+}
+async function updatePeople(
+  change: (client: ReturnType<typeof createClient>) => Promise<{ error: unknown | null }>,
+) {
+ if(!snapshot?.authenticated || snapshot.error || snapshot.saving){toast.error("Wait for the workspace to finish loading or saving.");return false;}
+ const previous=snapshot;
+ snapshot={...snapshot,saving:true};emit();
+ try {
+  const result=await change(createClient());
+  if(result.error) throw result.error;
+  await load();
+  return true;
+ }catch{
+  snapshot={...previous,saving:false};emit();
+  toast.error("The record could not be saved. Check that the ID is unique and the selected level is valid.");
+  return false;
+ }
+}
+export function savePerson(kind:Kind, person:Person) {
+ return updatePeople(async (client)=>
+  kind === "students"
+   ? await client.from("students").upsert(person)
+   : await client.from("teachers").upsert(person),
+ );
+}
+export function deletePerson(kind:Kind, id:string) {
+ return updatePeople(async (client)=>
+  kind === "students"
+   ? await client.from("students").delete().eq("id",id)
+   : await client.from("teachers").delete().eq("id",id),
  );
 }
 export const restoreDatabase=saveDatabase;

@@ -67,15 +67,16 @@ import {
   today,
   summary,
   personSchema,
-  removePerson,
   exportCsv,
   download,
 } from "@/lib/academy";
 import {
   addProgramme,
+  deletePerson,
   removeProgramme as removeProgrammeFromCatalogue,
   saveAttendanceChanges,
   saveDatabase,
+  savePerson,
   restoreDatabase,
 } from "@/lib/local-store";
 import {
@@ -466,7 +467,7 @@ export function People({ kind, db }: { kind: Kind; db: Database }) {
         person={deleting}
         onClose={() => setDeleting(null)}
         onConfirm={async () => {
-          if (deleting && await saveDatabase(removePerson(db, kind, deleting.id))) {
+          if (deleting && await deletePerson(kind, deleting.id)) {
             toast.success(`${noun} deleted`);
             setDeleting(null);
           }
@@ -526,10 +527,7 @@ function PersonEditor({
       setError("This ID is already in use. Choose a unique ID.");
       return;
     }
-    const people = person
-      ? db[kind].map((p) => (p.id === person.id ? parsed.data : p))
-      : [...db[kind], parsed.data];
-    if (await saveDatabase({ ...db, [kind]: people })) {
+    if (await savePerson(kind, parsed.data)) {
       toast.success(`${noun} ${person ? "updated" : "added"}`);
       onClose();
     }
