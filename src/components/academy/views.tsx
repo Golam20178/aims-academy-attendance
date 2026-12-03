@@ -72,6 +72,8 @@ import {
   download,
 } from "@/lib/academy";
 import {
+  addProgramme,
+  removeProgramme as removeProgrammeFromCatalogue,
   saveAttendanceChanges,
   saveDatabase,
   restoreDatabase,
@@ -1408,7 +1410,7 @@ export function ProgrammeManager({ db }: { db: Database }) {
   const [error, setError] = useState("");
   const [removing, setRemoving] = useState<string | null>(null);
 
-  async function addProgramme(event: FormEvent<HTMLFormElement>) {
+  async function submitProgramme(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     const name = String(new FormData(form).get("programme") ?? "").trim();
@@ -1420,15 +1422,9 @@ export function ProgrammeManager({ db }: { db: Database }) {
       setError("This student level already exists.");
       return;
     }
-    if (
-      await saveDatabase({
-        ...db,
-        programmes: [...db.programmes, name].sort((a, b) => a.localeCompare(b)),
-      })
-    ) {
+    if (await addProgramme(name)) {
       form.reset();
       setError("");
-      toast.success("Student level added");
     }
   }
 
@@ -1439,14 +1435,8 @@ export function ProgrammeManager({ db }: { db: Database }) {
       toast.error("Move enrolled students to another level before removing this one.");
       return;
     }
-    if (
-      await saveDatabase({
-        ...db,
-        programmes: db.programmes.filter((programme) => programme !== name),
-      })
-    ) {
+    if (await removeProgrammeFromCatalogue(name)) {
       setRemoving(null);
-      toast.success("Student level removed");
     }
   }
 
@@ -1465,7 +1455,7 @@ export function ProgrammeManager({ db }: { db: Database }) {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={addProgramme} className="space-y-4">
+            <form onSubmit={submitProgramme} className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="programme">Programme name</Label>
                 <Input

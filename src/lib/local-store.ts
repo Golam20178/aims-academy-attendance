@@ -100,6 +100,37 @@ export async function saveAttendanceChanges(
   return false;
  }
 }
+async function updateProgrammeCatalogue(
+  change: (client: ReturnType<typeof createClient>) => Promise<{ error: unknown | null }>,
+  successMessage: string,
+) {
+ if(!snapshot?.authenticated || snapshot.error || snapshot.saving){toast.error("Wait for the workspace to finish loading or saving.");return false;}
+ const previous=snapshot;
+ snapshot={...snapshot,saving:true};emit();
+ try {
+  const result=await change(createClient());
+  if(result.error) throw result.error;
+  await load();
+  toast.success(successMessage);
+  return true;
+ }catch{
+  snapshot={...previous,saving:false};emit();
+  toast.error("The student level could not be saved. Check its name and try again.");
+  return false;
+ }
+}
+export function addProgramme(name:string) {
+ return updateProgrammeCatalogue(
+  async (client)=>await client.from("programmes").insert({name}),
+  "Student level added",
+ );
+}
+export function removeProgramme(name:string) {
+ return updateProgrammeCatalogue(
+  async (client)=>await client.from("programmes").delete().eq("name",name),
+  "Student level removed",
+ );
+}
 export const restoreDatabase=saveDatabase;
 export async function signIn(email:string,password:string):Promise<string|null> {
  try {
