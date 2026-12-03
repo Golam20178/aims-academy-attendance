@@ -61,9 +61,10 @@ export async function saveDatabase(db:Database) {
  throw result.error;
  }
  snapshot={...previous,db:parsed,revision:Number(result.data),saving:false};emit();return true;
- }catch{
+ }catch(error){
  snapshot={...previous,saving:false};emit();
- toast.error("The changes could not be saved. Check your connection and record values, then retry.");return false;
+ const code=typeof error === "object" && error !== null && "code" in error ? String(error.code) : "";
+ toast.error(code === "42501" ? "Your account cannot update this workspace. Confirm administrator access." : "The changes could not be saved. Check your connection and record values, then retry.");return false;
  }
 }
 export async function saveAttendanceChanges(
