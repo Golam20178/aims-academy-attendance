@@ -1,49 +1,22 @@
 import { z } from "zod";
-export const levels = [
-  // Level 3
-  "Level 3: OTHM Level 3 Foundation Diploma in Business Management",
-  "Level 3: OTHM Level 3 Foundation Diploma in Business Management (Online)",
-  "Level 3: OTHM Level 3 Foundation Diploma in Higher Education Studies (HES)",
-  "Level 3: OTHM Level 3 Foundation Diploma in Higher Education Studies (HES) (Online)",
-  "Level 3: OTHM Level 3 Foundation Diploma in Information Technology",
-  "Level 3: OTHM Level 3 Foundation Diploma in Information Technology (Online)",
-
-  // Level 5
-  "Level 5: OTHM Level 5 Extended Diploma in Business Management",
-  "Level 5: OTHM Level 5 Extended Diploma in Business Management (Online)",
-  "Level 5: OTHM Level 5 Extended Diploma in Health and Social Care Management",
-  "Level 5: OTHM Level 5 Extended Diploma in Health and Social Care Management (Online)",
-  "Level 5: OTHM Level 5 Extended Diploma in Information Technology",
-  "Level 5: OTHM Level 5 Extended Diploma in Information Technology (Online)",
-  "Level 5: OTHM Level 5 Diploma in Logistics and Supply Chain Management",
-  "Level 5: OTHM Level 5 Diploma in Logistics and Supply Chain Management (Online)",
-  "Level 5: OTHM Level 5 Diploma in Tourism and Hospitality Management",
-  "Level 5: OTHM Level 5 Diploma in Tourism and Hospitality Management (Online)",
-
-  // Level 6
-  "Level 6: OTHM Level 6 Diploma in Business Management",
-  "Level 6: OTHM Level 6 Diploma in Business Management (Online)",
-  "Level 6: OTHM Level 6 Diploma in Tourism and Hospitality Management",
-  "Level 6: OTHM Level 6 Diploma in Tourism and Hospitality Management (Online)",
-
-  // Level 7
-  "Level 7: OTHM Level 7 Diploma in Human Resource Management",
-  "Level 7: OTHM Level 7 Diploma in Human Resource Management (Online)",
-] as const;
 export const teacherLevels = [
   "IT Lecturer",
   "BM Lecturer",
   "THM Lecturer",
 ] as const;
-const legacyLevels = ["Level 1", "Level 2", "Level 3", "Level 4"] as const;
+export const programmeNameSchema = z
+  .string()
+  .trim()
+  .min(3, "Enter a programme name")
+  .max(200, "Programme names can be at most 200 characters");
 export const personSchema = z.object({
   id: z.string(),
   code: z.string().trim().min(1, "ID is required"),
   name: z.string().trim().min(2, "Enter a full name"),
   email: z.union([z.literal(""), z.email("Enter a valid email")]),
   phone: z.string().trim(),
-  // Empty represents an existing person whose old level needs reassignment.
-  level: z.union([z.enum(levels), z.enum(teacherLevels), z.literal("")]),
+  // The appropriate catalogue is checked by the database schema and editor.
+  level: z.string().trim().max(200),
   enrolled: z.iso.date(),
   status: z.enum(["Active", "Inactive"]),
   notes: z.string(),
@@ -56,11 +29,33 @@ export const recordSchema = z.object({
   status: z.enum(["Present", "Absent"]),
 });
 export type Attendance = z.infer<typeof recordSchema>;
-export const databaseSchema = z.object({
+const databaseBaseSchema = z.object({
   version: z.literal(3),
+  programmes: z.array(programmeNameSchema),
   students: z.array(personSchema),
   teachers: z.array(personSchema),
   attendance: z.array(recordSchema),
+});
+export const databaseSchema = databaseBaseSchema.superRefine((db, ctx) => {
+  const programmes = new Set(db.programmes);
+  db.students.forEach((student, index) => {
+    if (student.level && !programmes.has(student.level)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["students", index, "level"],
+        message: "Student programme is not in the programme catalogue",
+      });
+    }
+  });
+  db.teachers.forEach((teacher, index) => {
+    if (teacher.level && !(teacherLevels as readonly string[]).includes(teacher.level)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["teachers", index, "level"],
+        message: "Teacher role is not recognised",
+      });
+    }
+  });
 });
 export type Database = z.infer<typeof databaseSchema>;
 export type Kind = "students" | "teachers";
@@ -106,21 +101,16 @@ export function removePerson(db: Database, kind: Kind, id: string): Database {
   };
 }
 export function emptyDatabase(): Database {
-  return { version: 3, students: [], teachers: [], attendance: [] };
+  return { version: 3, programmes: [], students: [], teachers: [], attendance: [] };
 }
 
-const legacyPersonSchema = personSchema.extend({
-  level: z.union([
-    z.enum(levels),
-    z.enum(teacherLevels),
-    z.enum(legacyLevels),
-    z.literal(""),
-  ]),
-});
-const legacyDatabaseSchema = databaseSchema.extend({
-  version: z.union([z.literal(1), z.literal(2)]),
+const legacyPersonSchema = personSchema;
+const legacyDatabaseSchema = z.object({
+  version: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  programmes: z.array(programmeNameSchema).optional(),
   students: z.array(legacyPersonSchema),
   teachers: z.array(legacyPersonSchema),
+  attendance: z.array(recordSchema),
 });
 // Fingerprints identify only the original samples. User-created records are preserved.
 const sampleStudents = [
@@ -159,12 +149,7 @@ export function migrateDatabase(input: unknown): Database {
   };
   const students = old.students
     .filter((p) => old.version !== 1 || !isSample(p, "students"))
-    .map((p) => ({
-      ...p,
-      level: (levels as readonly string[]).includes(p.level)
-        ? p.level
-        : ("" as const),
-    }));
+    .map((p) => ({ ...p, level: p.level }));
   const teachers = old.teachers
     .filter((p) => old.version !== 1 || !isSample(p, "teachers"))
     .map((p) => ({
@@ -178,7 +163,17 @@ export function migrateDatabase(input: unknown): Database {
   const attendance = old.attendance.filter((r) =>
     (r.kind === "students" ? studentIds : teacherIds).has(r.personId),
   );
-  return databaseSchema.parse({ version: 3, students, teachers, attendance });
+  return databaseSchema.parse({
+    version: 3,
+    programmes:
+      old.programmes ??
+      [...new Set(students.map((student) => student.level).filter(Boolean))].sort(
+        (a, b) => a.localeCompare(b),
+      ),
+    students,
+    teachers,
+    attendance,
+  });
 }
 export function studentAttendanceForLevel(
   db: Database,

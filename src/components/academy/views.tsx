@@ -61,7 +61,6 @@ import {
   Kind,
   Person,
   Attendance,
-  levels,
   teacherLevels,
   migrateDatabase,
   studentAttendanceForLevel,
@@ -87,7 +86,7 @@ import {
 } from "./shared";
 
 export function Dashboard({ db }: { db: Database }) {
-  const [chartLevel, setChartLevel] = useState<string>(levels[0]);
+  const [chartLevel, setChartLevel] = useState<string>(db.programmes[0] ?? "");
   const chartRecords = studentAttendanceForLevel(db, chartLevel);
   const date = today();
   const records = db.attendance.filter((r) => r.kind === "students");
@@ -148,7 +147,7 @@ export function Dashboard({ db }: { db: Database }) {
                 label="Overview student level"
                 value={chartLevel}
                 onChange={setChartLevel}
-                items={[...levels]}
+                items={db.programmes}
               />
             </div>
           </CardHeader>
@@ -164,7 +163,7 @@ export function Dashboard({ db }: { db: Database }) {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
-            {levels.map((l) => {
+            {db.programmes.map((l) => {
               const count = active.filter((p) => p.level === l).length;
               return (
                 <div key={l}>
@@ -336,7 +335,7 @@ export function People({ kind, db }: { kind: Kind; db: Database }) {
                 }}
                 items={[
                   "All levels",
-                  ...(kind === "students" ? levels : teacherLevels),
+                  ...(kind === "students" ? db.programmes : teacherLevels),
                 ]}
               />
             </div>
@@ -486,15 +485,15 @@ function PersonEditor({
   onClose: () => void;
 }) {
   const [level, setLevel] = useState<Person["level"]>(
-    person?.level ?? (kind === "students" ? levels[0] : teacherLevels[0]),
+    person?.level ?? (kind === "students" ? db.programmes[0] ?? "" : teacherLevels[0]),
   );
   const [status, setStatus] = useState(person?.status ?? "Active");
   const [error, setError] = useState("");
   const noun = kind === "students" ? "student" : "teacher";
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (kind === "students" && !(levels as readonly string[]).includes(level)) {
-      setError("Choose an OTHM programme for this student.");
+    if (kind === "students" && !db.programmes.includes(level)) {
+      setError("Choose a programme from Student levels first.");
       return;
     }
     if (
@@ -589,7 +588,7 @@ function PersonEditor({
                 label={kind === "students" ? "Level" : "Lecturer role"}
                 value={level}
                 onChange={(v) => setLevel(v as Person["level"])}
-                items={[...(kind === "students" ? levels : teacherLevels)]}
+                items={[...(kind === "students" ? db.programmes : teacherLevels)]}
               />
             </div>
             <div className="space-y-2">
@@ -699,7 +698,7 @@ export function AttendancePage({ db }: { db: Database }) {
               onChange={setLevel}
               items={[
                 "All levels",
-                ...(kind === "students" ? levels : teacherLevels),
+                ...(kind === "students" ? db.programmes : teacherLevels),
               ]}
               label="Attendance level"
             />
@@ -1270,7 +1269,7 @@ export function Reports({ db }: { db: Database }) {
               onChange={setLevel}
               items={[
                 "All levels",
-                ...(kind === "students" ? levels : teacherLevels),
+                ...(kind === "students" ? db.programmes : teacherLevels),
               ]}
               className="w-full"
             />
@@ -1405,6 +1404,152 @@ export function Reports({ db }: { db: Database }) {
   );
 }
 
+export function ProgrammeManager({ db }: { db: Database }) {
+  const [error, setError] = useState("");
+  const [removing, setRemoving] = useState<string | null>(null);
+
+  async function addProgramme(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const name = String(new FormData(form).get("programme") ?? "").trim();
+    if (name.length < 3 || name.length > 200) {
+      setError("Enter a programme name between 3 and 200 characters.");
+      return;
+    }
+    if (db.programmes.some((programme) => programme.toLowerCase() === name.toLowerCase())) {
+      setError("This student level already exists.");
+      return;
+    }
+    if (
+      await saveDatabase({
+        ...db,
+        programmes: [...db.programmes, name].sort((a, b) => a.localeCompare(b)),
+      })
+    ) {
+      form.reset();
+      setError("");
+      toast.success("Student level added");
+    }
+  }
+
+  async function removeProgramme(name: string) {
+    const enrolled = db.students.filter((student) => student.level === name).length;
+    if (enrolled) {
+      setRemoving(null);
+      toast.error("Move enrolled students to another level before removing this one.");
+      return;
+    }
+    if (
+      await saveDatabase({
+        ...db,
+        programmes: db.programmes.filter((programme) => programme !== name),
+      })
+    ) {
+      setRemoving(null);
+      toast.success("Student level removed");
+    }
+  }
+
+  return (
+    <>
+      <Heading
+        title="Student levels"
+        description="Add the programmes available at AIMS Academy. They are used everywhere student levels are selected or reported."
+      />
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+        <Card>
+          <CardHeader>
+            <CardTitle>Add a student level</CardTitle>
+            <CardDescription>
+              Use the complete programme name, including Online where relevant.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={addProgramme} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="programme">Programme name</Label>
+                <Input
+                  id="programme"
+                  name="programme"
+                  maxLength={200}
+                  placeholder="e.g. Level 5: OTHM Level 5 Diploma in …"
+                  required
+                />
+              </div>
+              {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+              <Button type="submit">
+                <Plus />
+                Add level
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Available student levels</CardTitle>
+            <CardDescription>
+              {db.programmes.length} programme{db.programmes.length === 1 ? "" : "s"} available to new and existing students.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Programme</TableHead>
+                  <TableHead className="text-right">Students</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {db.programmes.map((programme) => {
+                  const enrolled = db.students.filter((student) => student.level === programme).length;
+                  return (
+                    <TableRow key={programme}>
+                      <TableCell className="max-w-xl whitespace-normal font-medium">{programme}</TableCell>
+                      <TableCell className="text-right">{enrolled}</TableCell>
+                      <TableCell className="text-right">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Remove ${programme}`}
+                          disabled={enrolled > 0}
+                          onClick={() => setRemoving(programme)}
+                        >
+                          <Trash2 className="text-destructive" />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+            {!db.programmes.length && <Empty text="Add the first student level to begin enrolling students." />}
+            <p className="mt-4 text-xs text-muted-foreground">
+              A level can be removed only when no student is assigned to it.
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+      <AlertDialog open={!!removing} onOpenChange={(open) => !open && setRemoving(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove this student level?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {removing} will no longer appear in student forms, attendance filters, charts, or reports.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={() => removing && void removeProgramme(removing)}>
+              Remove level
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+}
+
 export function SettingsPage({ db }: { db: Database }) {
   const [pending, setPending] = useState<Database | null>(null);
   async function readBackup(file: File | undefined) {
@@ -1504,7 +1649,7 @@ export function SettingsPage({ db }: { db: Database }) {
           <CardContent className="space-y-4 text-sm">
             <div className="flex justify-between border-b pb-3">
               <span>Levels</span>
-              <span>{levels.length} programme options</span>
+              <span>{db.programmes.length} programme options</span>
             </div>
             <div className="flex justify-between border-b pb-3">
               <span>Attendance</span>
