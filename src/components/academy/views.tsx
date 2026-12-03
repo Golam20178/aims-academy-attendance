@@ -145,9 +145,9 @@ export function Dashboard({ db }: { db: Database }) {
               dates
             </CardDescription>
             <div className="mt-3 space-y-2">
-              <Label>Student level / programme</Label>
+              <Label>Course level / programme</Label>
               <Choice
-                label="Overview student level"
+                label="Overview course level"
                 value={chartLevel}
                 onChange={setChartLevel}
                 items={db.programmes}
@@ -496,7 +496,7 @@ function PersonEditor({
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (kind === "students" && !db.programmes.includes(level)) {
-      setError("Choose a programme from Student levels first.");
+      setError("Choose a programme from Course Levels first.");
       return;
     }
     if (
@@ -581,7 +581,7 @@ function PersonEditor({
             >
               <Label>
                 {kind === "students"
-                  ? "Student level / programme *"
+                  ? "Course level / programme *"
                   : "Lecturer role *"}
               </Label>
               <Choice
@@ -1417,7 +1417,7 @@ export function ProgrammeManager({ db }: { db: Database }) {
       return;
     }
     if (db.programmes.some((programme) => programme.toLowerCase() === name.toLowerCase())) {
-      setError("This student level already exists.");
+      setError("This course level already exists.");
       return;
     }
     if (await addProgramme(name)) {
@@ -1441,13 +1441,13 @@ export function ProgrammeManager({ db }: { db: Database }) {
   return (
     <>
       <Heading
-        title="Student levels"
-        description="Add the programmes available at AIMS Academy. They are used everywhere student levels are selected or reported."
+        title="Course Levels"
+        description="Add the courses available at AIMS Academy. They are used everywhere course levels are selected or reported."
       />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         <Card>
           <CardHeader>
-            <CardTitle>Add a student level</CardTitle>
+            <CardTitle>Add a course level</CardTitle>
             <CardDescription>
               Use the complete programme name, including Online where relevant.
             </CardDescription>
@@ -1474,7 +1474,7 @@ export function ProgrammeManager({ db }: { db: Database }) {
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>Available student levels</CardTitle>
+            <CardTitle>Available course levels</CardTitle>
             <CardDescription>
               {db.programmes.length} programme{db.programmes.length === 1 ? "" : "s"} available to new and existing students.
             </CardDescription>
@@ -1511,7 +1511,7 @@ export function ProgrammeManager({ db }: { db: Database }) {
                 })}
               </TableBody>
             </Table>
-            {!db.programmes.length && <Empty text="Add the first student level to begin enrolling students." />}
+            {!db.programmes.length && <Empty text="Add the first course level to begin enrolling students." />}
             <p className="mt-4 text-xs text-muted-foreground">
               A level can be removed only when no student is assigned to it.
             </p>
@@ -1521,7 +1521,7 @@ export function ProgrammeManager({ db }: { db: Database }) {
       <AlertDialog open={!!removing} onOpenChange={(open) => !open && setRemoving(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Remove this student level?</AlertDialogTitle>
+            <AlertDialogTitle>Remove this course level?</AlertDialogTitle>
             <AlertDialogDescription>
               {removing} will no longer appear in student forms, attendance filters, charts, or reports.
             </AlertDialogDescription>

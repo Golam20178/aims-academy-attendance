@@ -58,7 +58,7 @@ const nav = [
   { path: "teachers", label: "Teachers", icon: Users },
   { path: "attendance", label: "Attendance", icon: CalendarCheck },
   { path: "reports", label: "Reports", icon: ChartColumn },
-  { path: "programmes", label: "Student levels", icon: List },
+  { path: "programmes", label: "Course Levels", icon: List },
   { path: "settings", label: "Settings", icon: Settings },
 ];
 export function Portal({ page, id }: { page: string; id?: string }) {
